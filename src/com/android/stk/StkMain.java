@@ -51,7 +51,7 @@ import android.widget.Toast;
         mContext = getBaseContext();
         mTm = (TelephonyManager) mContext.getSystemService(
                 Context.TELEPHONY_SERVICE);
-        //Check if needs to show the meun list.
+        //Check if needs to show the menu list.
         if (isShowSTKListMenu()) {
             Intent newIntent = new Intent(Intent.ACTION_VIEW);
             newIntent.setClassName(PACKAGE_NAME, STK_LAUNCHER_ACTIVITY_NAME);

@@ -16,9 +16,15 @@
 
 package com.android.stk;
 
-import static com.android.internal.telephony.cat.CatCmdMessage.SetupEventListConstants.IDLE_SCREEN_AVAILABLE_EVENT;
-import static com.android.internal.telephony.cat.CatCmdMessage.SetupEventListConstants.LANGUAGE_SELECTION_EVENT;
-import static com.android.internal.telephony.cat.CatCmdMessage.SetupEventListConstants.USER_ACTIVITY_EVENT;
+import static com.android.internal.telephony.cat.CatCmdMessage.SetupEventListConstants
+        .IDLE_SCREEN_AVAILABLE_EVENT;
+import static com.android.internal.telephony.cat.CatCmdMessage.SetupEventListConstants
+        .LANGUAGE_SELECTION_EVENT;
+import static com.android.internal.telephony.cat.CatCmdMessage.SetupEventListConstants
+        .USER_ACTIVITY_EVENT;
+
+import com.android.internal.annotations.VisibleForTesting;
+import com.android.internal.telephony.flags.Flags;
 
 import android.app.Activity;
 import android.app.ActivityManager;
@@ -71,6 +77,7 @@ import android.widget.Toast;
 
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 
+import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.telephony.GsmAlphabet;
 import com.android.internal.telephony.ITelephony;
 import com.android.internal.telephony.PhoneConfigurationManager;
@@ -94,25 +101,29 @@ import java.util.LinkedList;
 import java.util.List;
 
 /**
- * SIM toolkit application level service. Interacts with Telephopny messages,
+ * SIM toolkit application level service. Interacts with Telephony messages,
  * application's launch and user input from STK UI elements.
  *
  */
 public class StkAppService extends Service implements Runnable {
 
+    private static final int MAX_LOOPER_WAIT_RETRIES = 50;
+    private static final int LOOPER_WAIT_SLEEP_MS = 20;
+
     // members
-    protected class StkContext {
+    @VisibleForTesting
+    public class StkContext {
         protected CatCmdMessage mMainCmd = null;
         protected CatCmdMessage mCurrentCmd = null;
         protected CatCmdMessage mCurrentMenuCmd = null;
         protected Menu mCurrentMenu = null;
         protected String lastSelectedItem = null;
-        protected boolean mMenuIsVisible = false;
-        protected boolean mIsInputPending = false;
-        protected boolean mIsMenuPending = false;
-        protected boolean mIsDialogPending = false;
-        protected boolean mNotificationOnKeyguard = false;
-        protected boolean mNoResponseFromUser = false;
+        protected volatile boolean mMenuIsVisible = false;
+        protected volatile boolean mIsInputPending = false;
+        protected volatile boolean mIsMenuPending = false;
+        protected volatile boolean mIsDialogPending = false;
+        protected volatile boolean mNotificationOnKeyguard = false;
+        protected volatile boolean mNoResponseFromUser = false;
         protected boolean launchBrowser = false;
         protected BrowserSettings mBrowserSettings = null;
         protected LinkedList<DelayedCmd> mCmdsQ = null;
@@ -120,52 +131,54 @@ public class StkAppService extends Service implements Runnable {
         protected int mStkServiceState = STATE_UNKNOWN;
         protected int mMenuState = StkMenuActivity.STATE_INIT;
         protected int mOpCode = -1;
-        private Activity mActivityInstance = null;
+        private volatile Activity mActivityInstance = null;
         private Activity mDialogInstance = null;
         private Activity mImmediateDialogInstance = null;
         private int mSlotId = 0;
-        private SetupEventListSettings mSetupEventListSettings = null;
-        private boolean mClearSelectItem = false;
-        private boolean mDisplayTextDlgIsVisibile = false;
-        private CatCmdMessage mCurrentSetupEventCmd = null;
+        @VisibleForTesting
+        public SetupEventListSettings mSetupEventListSettings = null;
+        protected volatile boolean mDisplayTextDlgIsVisible = false;
+        @VisibleForTesting
+        public CatCmdMessage mCurrentSetupEventCmd = null;
         private CatCmdMessage mIdleModeTextCmd = null;
         private boolean mIdleModeTextVisible = false;
-        // Determins whether the current session was initiated by user operation.
-        protected boolean mIsSessionFromUser = false;
-        final synchronized void setPendingActivityInstance(Activity act) {
+        // Determines whether the current session was initiated by user operation.
+        protected volatile boolean mIsSessionFromUser = false;
+        void setPendingActivityInstance(Activity act) {
             CatLog.d(LOG_TAG, "setPendingActivityInstance act : " + mSlotId + ", " + act);
             callSetActivityInstMsg(OP_SET_ACT_INST, mSlotId, act);
         }
-        final synchronized Activity getPendingActivityInstance() {
+        Activity getPendingActivityInstance() {
             CatLog.d(LOG_TAG, "getPendingActivityInstance act : " + mSlotId + ", " +
                     mActivityInstance);
             return mActivityInstance;
         }
-        final synchronized void setPendingDialogInstance(Activity act) {
+        void setPendingDialogInstance(Activity act) {
             CatLog.d(LOG_TAG, "setPendingDialogInstance act : " + mSlotId + ", " + act);
             callSetActivityInstMsg(OP_SET_DAL_INST, mSlotId, act);
         }
-        final synchronized Activity getPendingDialogInstance() {
+        Activity getPendingDialogInstance() {
             CatLog.d(LOG_TAG, "getPendingDialogInstance act : " + mSlotId + ", " +
                     mDialogInstance);
             return mDialogInstance;
         }
-        final synchronized void setImmediateDialogInstance(Activity act) {
+        void setImmediateDialogInstance(Activity act) {
             CatLog.d(LOG_TAG, "setImmediateDialogInstance act : " + mSlotId + ", " + act);
             callSetActivityInstMsg(OP_SET_IMMED_DAL_INST, mSlotId, act);
         }
-        final synchronized Activity getImmediateDialogInstance() {
+        Activity getImmediateDialogInstance() {
             CatLog.d(LOG_TAG, "getImmediateDialogInstance act : " + mSlotId + ", " +
                     mImmediateDialogInstance);
             return mImmediateDialogInstance;
         }
     }
 
-    private volatile Looper mServiceLooper;
+    volatile Looper mServiceLooper;
     private volatile ServiceHandler mServiceHandler;
     private Context mContext = null;
     private NotificationManager mNotificationManager = null;
-    static StkAppService sInstance = null;
+    @SuppressWarnings("StaticFieldLeak")
+    static volatile StkAppService sInstance = null;
     private AppInterface[] mStkService = null;
     private StkContext[] mStkContext = null;
     private int mSimCount = 0;
@@ -180,7 +193,7 @@ public class StkAppService extends Service implements Runnable {
     // creating an intent.
     private enum InitiatedByUserAction {
         yes,            // The action was started via a user initiated action
-        unknown,        // Not known for sure if user initated the action
+        unknown,        // Not known for sure if user initiated the action
     }
 
     // constants
@@ -234,7 +247,8 @@ public class StkAppService extends Service implements Runnable {
     private static final int OP_USER_ACTIVITY = 20;
 
     // Message id that multi-SIM config has changed (ss <-> ds).
-    private static final int EVENT_MULTI_SIM_CONFIG_CHANGED = 21;
+    @VisibleForTesting
+    static final int EVENT_MULTI_SIM_CONFIG_CHANGED = 21;
 
     // Response ids
     static final int RES_ID_MENU_SELECTION = 11;
@@ -315,7 +329,12 @@ public class StkAppService extends Service implements Runnable {
 
         for (i = 0; i < mSimCount; i++) {
             CatLog.d(LOG_TAG, "slotId: " + i);
-            mStkService[i] = CatService.getInstance(i);
+            try {
+                mStkService[i] = CatService.getInstance(i);
+            } catch (ArrayIndexOutOfBoundsException | NullPointerException e) {
+                CatLog.d(LOG_TAG, "CatService not initialized for slotId: " + i);
+                mStkService[i] = null;
+            }
             mStkContext[i] = new StkContext();
             mStkContext[i].mSlotId = i;
             mStkContext[i].mCmdsQ = new LinkedList<DelayedCmd>();
@@ -374,6 +393,10 @@ public class StkAppService extends Service implements Runnable {
         }
 
         waitForLooper();
+        if (mServiceHandler == null) {
+            CatLog.e(LOG_TAG, "ServiceHandler is null so return");
+            return;
+        }
 
         Message msg = mServiceHandler.obtainMessage(op, 0, slotId);
         switch (op) {
@@ -412,8 +435,12 @@ public class StkAppService extends Service implements Runnable {
         }
         sInstance = null;
         waitForLooper();
-        PhoneConfigurationManager.unregisterForMultiSimConfigChange(mServiceHandler);
-        mServiceLooper.quit();
+        if (mServiceHandler != null) {
+            PhoneConfigurationManager.unregisterForMultiSimConfigChange(mServiceHandler);
+        }
+        if (mServiceLooper != null) {
+            mServiceLooper.quit();
+        }
     }
 
     @Override
@@ -447,7 +474,7 @@ public class StkAppService extends Service implements Runnable {
      */
     synchronized void setDisplayTextDlgVisibility(boolean visibility, int slotId) {
         if (slotId >= 0 && slotId < mSimCount) {
-            mStkContext[slotId].mDisplayTextDlgIsVisibile = visibility;
+            mStkContext[slotId].mDisplayTextDlgIsVisible = visibility;
         }
     }
 
@@ -536,14 +563,38 @@ public class StkAppService extends Service implements Runnable {
         return sInstance;
     }
 
+    @VisibleForTesting
+    public static void setInstanceForTest(StkAppService service) {
+        sInstance = service;
+    }
+
+    @VisibleForTesting
+    public void setStkServiceForTest(int slotId, AppInterface service) {
+        if (mStkService != null && slotId >= 0 && slotId < mStkService.length) {
+            mStkService[slotId] = service;
+        }
+    }
+
+    @VisibleForTesting
+    Handler getServiceHandlerForTest() {
+        waitForLooper();
+        return mServiceHandler;
+    }
+
     private void waitForLooper() {
-        while (mServiceHandler == null) {
+        int retries = 0;
+        while (mServiceHandler == null && retries < MAX_LOOPER_WAIT_RETRIES) {
             synchronized (this) {
                 try {
-                    wait(100);
+                    wait(LOOPER_WAIT_SLEEP_MS);
                 } catch (InterruptedException e) {
                 }
             }
+            retries++;
+        }
+        if (mServiceHandler == null) {
+            CatLog.e(LOG_TAG, "ServiceHandler looper initialization timed out after "
+                    + (MAX_LOOPER_WAIT_RETRIES * LOOPER_WAIT_SLEEP_MS) + " ms");
         }
     }
 
@@ -723,6 +774,11 @@ public class StkAppService extends Service implements Runnable {
                 CatLog.d(LOG_TAG, "CARD is ABSENT");
                 // Uninstall STKAPP, Clear Idle text, Stop StkAppService
                 cancelIdleText(slotId);
+                if (Flags.cleanUpStkSetupEvents()) {
+                    // Unregister active event listeners and clear setup event settings
+                    // when SIM card is absent to prevent stale dispatches.
+                    cancelSetupEvents(slotId);
+                }
                 mStkContext[slotId].mCurrentMenu = null;
                 mStkContext[slotId].mMainCmd = null;
                 mStkService[slotId] = null;
@@ -748,6 +804,10 @@ public class StkAppService extends Service implements Runnable {
                     (state.refreshResult == IccRefreshResponse.REFRESH_RESULT_RESET)) {
                     // Clear Idle Text
                     cancelIdleText(slotId);
+                    if (Flags.cleanUpStkSetupEvents()) {
+                        // Unregister and clear setup events on INIT/RESET per 3GPP TS 31.111.
+                        cancelSetupEvents(slotId);
+                    }
                 }
             }
         }
@@ -766,6 +826,11 @@ public class StkAppService extends Service implements Runnable {
 
         for (int i = mSimCount; i < oldSimCount; i++) {
             CatLog.d(LOG_TAG, "slotId: " + i);
+            if (Flags.cleanUpStkSetupEvents()) {
+                // Cancel active notifications and unregister setup events on removed slots.
+                cancelIdleText(i);
+                cancelSetupEvents(i);
+            }
             if (mStkService[i] != null) {
                 mStkService[i].dispose();
                 mStkService[i] = null;
@@ -889,7 +954,9 @@ public class StkAppService extends Service implements Runnable {
         CatResponseMessage resMsg = new CatResponseMessage(mStkContext[slotId].mCurrentCmd);
         CatLog.d(LOG_TAG, "SCREEN_BUSY");
         resMsg.setResultCode(ResultCode.TERMINAL_CRNTLY_UNABLE_TO_PROCESS);
-        mStkService[slotId].onCmdResponse(resMsg);
+        if (mStkService[slotId] != null) {
+            mStkService[slotId].onCmdResponse(resMsg);
+        }
         if (mStkContext[slotId].mCmdsQ.size() != 0) {
             callDelayedMsg(slotId);
         } else {
@@ -1093,7 +1160,7 @@ public class StkAppService extends Service implements Runnable {
             // displayed message shall be updated with the new display text
             // proactive command (Refer to ETSI TS 102 384 section 27.22.4.1.4.4.2).
             if (!(msg.isHighPriority || mStkContext[slotId].mMenuIsVisible
-                    || mStkContext[slotId].mDisplayTextDlgIsVisibile || isTopOfStack())) {
+                    || mStkContext[slotId].mDisplayTextDlgIsVisible || isTopOfStack())) {
                 if(!isScreenIdle()) {
                     CatLog.d(LOG_TAG, "Screen is not idle");
                     sendScreenBusyResponse(slotId);
@@ -1190,7 +1257,7 @@ public class StkAppService extends Service implements Runnable {
                     // don't need user confirmation in this case
                     // just launch the browser or spawn a new tab
                     CatLog.d(LOG_TAG, "user confirmation is not currently needed.\n" +
-                            "supressing confirmation dialogue and confirming silently...");
+                            "suppressing confirmation dialog and confirming silently...");
                     mStkContext[slotId].launchBrowser = true;
                     sendResponse(RES_ID_CONFIRM, slotId, true);
                 } else {
@@ -1453,7 +1520,11 @@ public class StkAppService extends Service implements Runnable {
             CatLog.d(LOG_TAG, "handleCmdResponse- cmdName[" +
                     mStkContext[slotId].mCurrentCmd.getCmdType().name() + "]");
         }
-        mStkService[slotId].onCmdResponse(resMsg);
+        if (mStkService[slotId] != null) {
+            mStkService[slotId].onCmdResponse(resMsg);
+        } else {
+            CatLog.d(LOG_TAG, "handleCmdResponse: mStkService[" + slotId + "] is null");
+        }
     }
 
     /**
@@ -1462,7 +1533,7 @@ public class StkAppService extends Service implements Runnable {
      * @param userAction If the userAction is yes then we always return 0 otherwise
      * mMenuIsVisible is used to determine what to return. If mMenuIsVisible is true
      * then we are the foreground app and we'll return 0 as from our perspective a
-     * user action did cause. If it's false than we aren't the foreground app and
+     * user action did cause. If it's false then we aren't the foreground app and
      * FLAG_ACTIVITY_NO_USER_ACTION is returned.
      *
      * @return 0 or FLAG_ACTIVITY_NO_USER_ACTION
@@ -1716,6 +1787,21 @@ public class StkAppService extends Service implements Runnable {
         return getNotificationId(slotId) + (notificationType * mSimCount);
     }
 
+    private void cancelSetupEvents(int slotId) {
+        if (mStkContext == null || slotId < 0 || slotId >= mStkContext.length
+                || mStkContext[slotId] == null) {
+            return;
+        }
+        SetupEventListSettings settings = mStkContext[slotId].mSetupEventListSettings;
+        if (settings != null && settings.eventList != null) {
+            for (int event : settings.eventList) {
+                unregisterEvent(event, slotId);
+            }
+        }
+        mStkContext[slotId].mSetupEventListSettings = null;
+        mStkContext[slotId].mCurrentSetupEventCmd = null;
+    }
+
     private void replaceEventList(int slotId) {
         if (mStkContext[slotId].mSetupEventListSettings != null) {
             for (int current : mStkContext[slotId].mSetupEventListSettings.eventList) {
@@ -1746,7 +1832,8 @@ public class StkAppService extends Service implements Runnable {
     private void unregisterEvent(int event, int slotId) {
         for (int slot = 0; slot < mSimCount; slot++) {
             if (slot != slotId) {
-                if (mStkContext[slot].mSetupEventListSettings != null) {
+                if (mStkContext[slot] != null
+                        && mStkContext[slot].mSetupEventListSettings != null) {
                     if (findEvent(event, mStkContext[slot].mSetupEventListSettings.eventList)) {
                         // The specified event shall never be canceled
                         // if there is any other SIM card which requests the event.
@@ -1761,7 +1848,8 @@ public class StkAppService extends Service implements Runnable {
                 unregisterUserActivityReceiver();
                 break;
             case IDLE_SCREEN_AVAILABLE_EVENT:
-                unregisterHomeVisibilityObserver(AppInterface.CommandType.SET_UP_EVENT_LIST, slotId);
+                unregisterHomeVisibilityObserver(
+                        AppInterface.CommandType.SET_UP_EVENT_LIST, slotId);
                 break;
             case LANGUAGE_SELECTION_EVENT:
                 unregisterLocaleChangeReceiver();
@@ -1908,12 +1996,15 @@ public class StkAppService extends Service implements Runnable {
             return;
         }
 
-        CatResponseMessage resMsg = new CatResponseMessage(mStkContext[slotId].mCurrentSetupEventCmd);
+        CatResponseMessage resMsg =
+                new CatResponseMessage(mStkContext[slotId].mCurrentSetupEventCmd);
 
         resMsg.setResultCode(ResultCode.OK);
         resMsg.setEventDownload(event, addedInfo);
 
-        mStkService[slotId].onCmdResponse(resMsg);
+        if (mStkService[slotId] != null) {
+            mStkService[slotId].onCmdResponse(resMsg);
+        }
     }
 
     private void checkForSetupEvent(int event, Bundle args, int slotId) {
@@ -1967,7 +2058,7 @@ public class StkAppService extends Service implements Runnable {
 
         if (mStkContext[slotId].mSetupEventListSettings != null) {
             /*
-             * Make new  Eventlist without the event
+             * Make new EventList without the event
              */
             for (int i = 0; i < mStkContext[slotId].mSetupEventListSettings.eventList.length; i++) {
                 if (event == mStkContext[slotId].mSetupEventListSettings.eventList[i]) {
@@ -2263,7 +2354,7 @@ public class StkAppService extends Service implements Runnable {
         mVibrator = (Vibrator)getSystemService(VIBRATOR_SERVICE);
         mTonePlayer = new TonePlayer();
         mTonePlayer.play(settings.tone);
-        int timeout = StkApp.calculateDurationInMilis(settings.duration);
+        int timeout = StkApp.calculateDurationInMillis(settings.duration);
         if (timeout == 0) {
             timeout = StkApp.TONE_DEFAULT_TIMEOUT;
         }

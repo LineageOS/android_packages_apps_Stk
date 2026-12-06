@@ -196,7 +196,7 @@ public class StkMenuActivity extends ListActivity implements View.OnCreateContex
     public void onPause() {
         super.onPause();
         CatLog.d(LOG_TAG, "onPause, slot id: " + mSlotId + "," + mState);
-        //If activity is finished in onResume and it reaults from null appService.
+        //If activity is finished in onResume and it results from null appService.
         if (appService != null) {
             appService.indicateMenuVisibility(false, mSlotId);
         } else {
@@ -206,7 +206,7 @@ public class StkMenuActivity extends ListActivity implements View.OnCreateContex
         /*
          * do not cancel the timer here cancelTimeOut(). If any higher/lower
          * priority events such as incoming call, new sms, screen off intent,
-         * notification alerts, user actions such as 'User moving to another activtiy'
+         * notification alerts, user actions such as 'User moving to another activity'
          * etc.. occur during SELECT ITEM ongoing session,
          * this activity would receive 'onPause()' event resulting in
          * cancellation of the timer. As a result no terminal response is
@@ -232,7 +232,7 @@ public class StkMenuActivity extends ListActivity implements View.OnCreateContex
         //isMenuPending: if input act is finish by stkappservice when OP_LAUNCH_APP again,
         //we can not send TR here, since the input cmd is waiting user to process.
         if (mState == STATE_SECONDARY && !mIsResponseSent && !appService.isMenuPending(mSlotId)) {
-            // Avoid sending the terminal response while the activty is being restarted
+            // Avoid sending the terminal response while the activity is being restarted
             // due to some kind of configuration change.
             if (!isChangingConfigurations()) {
                 CatLog.d(LOG_TAG, "handleDestroy - Send End Session");

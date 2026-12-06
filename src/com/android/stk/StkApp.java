@@ -41,7 +41,7 @@ abstract class StkApp extends Application {
     static final int DISP_TEXT_CLEAR_AFTER_DELAY_TIMEOUT = (15 * 1000);
     static final int DISP_TEXT_WAIT_FOR_USER_TIMEOUT = (60 * 1000);
 
-    // UI timeout, 30 seconds - used for menues and input
+    // UI timeout, 30 seconds - used for menus and input
     static final int UI_TIMEOUT = (30 * 1000);
 
     // Tone default timeout - 2 seconds
@@ -50,10 +50,10 @@ abstract class StkApp extends Application {
     public static final String TAG = "STK App";
 
     /**
-     * This function calculate the time in MS from a duration instance.
-     * returns zero when duration is null.
+     * Calculates duration in milliseconds from a Duration instance.
+     * Returns zero when duration is null.
      */
-    public static int calculateDurationInMilis(Duration duration) {
+    public static int calculateDurationInMillis(Duration duration) {
         int timeout = 0;
         if (duration != null) {
             switch (duration.timeUnit) {

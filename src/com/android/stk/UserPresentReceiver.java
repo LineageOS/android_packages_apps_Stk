@@ -29,7 +29,10 @@ public class UserPresentReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         if (Intent.ACTION_USER_PRESENT.equals(intent.getAction())) {
             CatLog.d(LOG_TAG, "Broadcast received and clearing the notification");
-            StkAppService.getInstance().cancelNotificationOnKeyguard();
+            StkAppService appService = StkAppService.getInstance();
+            if (appService != null) {
+                appService.cancelNotificationOnKeyguard();
+            }
         }
     }
 }

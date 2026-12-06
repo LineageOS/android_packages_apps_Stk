@@ -33,13 +33,13 @@ import java.util.List;
  */
 public class StkMenuAdapter extends ArrayAdapter<Item> {
     private final LayoutInflater mInflater;
-    private boolean mIcosSelfExplanatory = false;
+    private boolean mIconSelfExplanatory = false;
 
     public StkMenuAdapter(Context context, List<Item> items,
-            boolean icosSelfExplanatory) {
+            boolean iconSelfExplanatory) {
         super(context, 0, items);
         mInflater = LayoutInflater.from(context);
-        mIcosSelfExplanatory = icosSelfExplanatory;
+        mIconSelfExplanatory = iconSelfExplanatory;
     }
 
     @Override
@@ -51,7 +51,7 @@ public class StkMenuAdapter extends ArrayAdapter<Item> {
                     false);
         }
 
-        if (!mIcosSelfExplanatory || (mIcosSelfExplanatory && item.icon == null)) {
+        if (!mIconSelfExplanatory || (mIconSelfExplanatory && item.icon == null)) {
             ((TextView) convertView.findViewById(R.id.text)).setText(item.text);
         }
         ImageView imageView = ((ImageView) convertView.findViewById(R.id.icon));

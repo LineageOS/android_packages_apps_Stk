@@ -237,7 +237,7 @@ public class StkInputActivity extends AppCompatActivity implements View.OnClickL
         if (appService == null) {
             return;
         }
-        // Avoid sending the terminal response while the activty is being restarted
+        // Avoid sending the terminal response while the activity is being restarted
         // due to some kind of configuration change.
         if (!isChangingConfigurations()) {
             // If the input activity is finished by stkappservice
@@ -421,7 +421,7 @@ public class StkInputActivity extends AppCompatActivity implements View.OnClickL
         }
 
         if (mAlarmTime == NO_INPUT_ALARM) {
-            int duration = StkApp.calculateDurationInMilis(mStkInput.duration);
+            int duration = StkApp.calculateDurationInMillis(mStkInput.duration);
             if (duration <= 0) {
                 duration = StkApp.UI_TIMEOUT;
             }

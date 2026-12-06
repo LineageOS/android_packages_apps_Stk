@@ -31,6 +31,7 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
 
+import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.telephony.cat.CatLog;
 import com.android.internal.telephony.cat.TextMessage;
 import com.android.internal.telephony.util.TelephonyUtils;
@@ -157,12 +158,12 @@ public class StkDialogActivity extends Activity {
         CatLog.d(LOG_TAG, "onResume - mIsResponseSent[" + mIsResponseSent +
                 "], sim id: " + mSlotId);
         /*
-         * If the userClear flag is set and dialogduration is set to 0, the display Text
+         * If the userClear flag is set and dialog duration is set to 0, the display Text
          * should be displayed to user forever until some high priority event occurs
          * (incoming call, MMI code execution etc as mentioned under section
          * ETSI 102.223, 6.4.1)
          */
-        if (StkApp.calculateDurationInMilis(mTextMsg.duration) == 0 &&
+        if (StkApp.calculateDurationInMillis(mTextMsg.duration) == 0 &&
                 !mTextMsg.responseNeeded && mTextMsg.userClear) {
             CatLog.d(LOG_TAG, "User should clear text..showing message forever");
             return;
@@ -191,7 +192,7 @@ public class StkDialogActivity extends Activity {
         /*
          * do not cancel the timer here cancelTimeOut(). If any higher/lower
          * priority events such as incoming call, new sms, screen off intent,
-         * notification alerts, user actions such as 'User moving to another activtiy'
+         * notification alerts, user actions such as 'User moving to another activity'
          * etc.. occur during Display Text ongoing session,
          * this activity would receive 'onPause()' event resulting in
          * cancellation of the timer. As a result no terminal response is
@@ -284,7 +285,8 @@ public class StkDialogActivity extends Activity {
         }
     }
 
-    private void sendResponse(int resId, boolean confirmed) {
+    @VisibleForTesting
+    void sendResponse(int resId, boolean confirmed) {
         cancelTimeOut();
 
         if (mSlotId == -1) {
@@ -327,7 +329,8 @@ public class StkDialogActivity extends Activity {
             finish();
         }
 
-        CatLog.d(LOG_TAG, "initFromIntent - [" + (TelephonyUtils.IS_DEBUGGABLE ? mTextMsg : "********")
+        CatLog.d(LOG_TAG, "initFromIntent - ["
+                + (TelephonyUtils.IS_DEBUGGABLE ? mTextMsg : "********")
                 + "], slot id: " + mSlotId);
     }
 
@@ -348,7 +351,7 @@ public class StkDialogActivity extends Activity {
         }
 
         if (mAlarmTime == NO_DIALOG_ALARM) {
-            int duration = StkApp.calculateDurationInMilis(mTextMsg.duration);
+            int duration = StkApp.calculateDurationInMillis(mTextMsg.duration);
             // If no duration is specified, the timeout set by the terminal manufacturer is applied.
             if (duration == 0) {
                 if (mTextMsg.userClear) {

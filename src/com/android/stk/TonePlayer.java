@@ -20,6 +20,7 @@ import java.util.HashMap;
 
 import android.media.AudioManager;
 import android.media.ToneGenerator;
+import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.telephony.cat.Tone;
 
 /**
@@ -50,6 +51,12 @@ public class TonePlayer {
         mToneGenerator = new ToneGenerator(AudioManager.STREAM_SYSTEM, 100);
     }
 
+    @VisibleForTesting
+    TonePlayer(ToneGenerator generator) {
+        mToneGenerator = generator;
+    }
+
+
     public void play(Tone tone) {
         int toneId = getToneId(tone);
         if (toneId > 0 && mToneGenerator != null) {
@@ -64,7 +71,9 @@ public class TonePlayer {
     }
 
     public void release() {
-        mToneGenerator.release();
+        if (mToneGenerator != null) {
+            mToneGenerator.release();
+        }
     }
 
     private int getToneId(Tone tone) {

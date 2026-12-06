@@ -32,7 +32,6 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import com.android.internal.telephony.cat.CatLog;
 import com.android.internal.telephony.cat.TextMessage;
-import com.android.internal.telephony.cat.CatLog;
 
 /**
  * Activity used to display tone dialog.
@@ -42,6 +41,7 @@ public class ToneDialog extends Activity {
     TextMessage toneMsg = null;
     int mSlotId = -1;
     private AlertDialog mAlertDialog;
+    private boolean mIsReceiverRegistered = false;
 
     private static final String LOG_TAG = ToneDialog.class.getSimpleName();
 
@@ -51,10 +51,16 @@ public class ToneDialog extends Activity {
 
         CatLog.d(LOG_TAG, "onCreate");
         initFromIntent(getIntent());
+        if (toneMsg == null) {
+            CatLog.e(LOG_TAG, "onCreate - null toneMsg");
+            finish();
+            return;
+        }
         // Register receiver
         IntentFilter filter = new IntentFilter();
         filter.addAction(StkAppService.FINISH_TONE_ACTIVITY_ACTION);
         registerReceiver(mFinishActivityReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        mIsReceiverRegistered = true;
 
         AlertDialog.Builder alertDialogBuilder = new AlertDialog.Builder(this);
         LayoutInflater inflater = this.getLayoutInflater();
@@ -104,7 +110,10 @@ public class ToneDialog extends Activity {
         CatLog.d(LOG_TAG, "onDestroy");
         super.onDestroy();
 
-        unregisterReceiver(mFinishActivityReceiver);
+        if (mIsReceiverRegistered) {
+            unregisterReceiver(mFinishActivityReceiver);
+            mIsReceiverRegistered = false;
+        }
 
         if (mAlertDialog != null && mAlertDialog.isShowing()) {
             mAlertDialog.dismiss();

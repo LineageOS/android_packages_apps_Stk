@@ -1,0 +1,8 @@
+{
+  "presubmit": [
+    {
+      "name": "StkTests",
+      "host": true
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+package {
+    default_team: "trendy_team_fwk_telephony",
+    default_applicable_licenses: ["Android-Apache-2.0"],
+}
+
+android_robolectric_test {
+    name: "StkTests",
+    srcs: ["src/**/*.java"],
+    java_resource_dirs: ["config"],
+    static_libs: [
+        "androidx.test.core",
+        "androidx.test.ext.junit",
+        "androidx.test.runner",
+        "androidx.test.rules",
+        "mockito-robolectric-prebuilt",
+        "truth",
+        "telephony_flags_core_java_lib",
+        "flag-junit",
+    ],
+    libs: [
+        "telephony-common",
+        "Robolectric_all-target",
+    ],
+    instrumentation_for: "Stk",
+    test_suites: ["general-tests"],
+    strict_mode: false,
+}

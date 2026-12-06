@@ -25,6 +25,7 @@ import android.telephony.SubscriptionManager;
 import android.telephony.TelephonyManager;
 import android.text.TextUtils;
 
+import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.telephony.PhoneConstants;
 import com.android.internal.telephony.cat.CatLog;
 import com.android.internal.telephony.util.TelephonyUtils;
@@ -34,7 +35,7 @@ import java.util.ArrayList;
 
 /**
  * Provides preset label and/or icon in accordance with mcc/mnc
- * conbination of the inserted SIM card for Multi-SIM model.
+ * combination of the inserted SIM card for Multi-SIM model.
  */
 public class StkMenuConfig {
     private static final String LOG_TAG = StkMenuConfig.class.getSimpleName();
@@ -83,6 +84,14 @@ public class StkMenuConfig {
             return sInstance;
         }
     }
+
+    @VisibleForTesting
+    public static void resetInstanceForTest() {
+        synchronized (sLock) {
+            sInstance = null;
+        }
+    }
+
 
     /**
      * Returns a preset label, if exists.
@@ -152,7 +161,11 @@ public class StkMenuConfig {
     private void initialize(Context context) {
         mContext = context;
         mArray = new ArrayList<Config>();
-        mConfigs = new Config[TelephonyManager.from(mContext).getSupportedModemCount()];
+        int simCount = TelephonyManager.from(mContext).getSupportedModemCount();
+        if (simCount <= 0) {
+            simCount = 1;
+        }
+        mConfigs = new Config[simCount];
 
         XmlResourceParser parser = mContext.getResources().getXml(R.xml.menu_conf);
 

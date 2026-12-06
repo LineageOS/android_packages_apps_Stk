@@ -20,8 +20,10 @@ import android.text.method.NumberKeyListener;
 import android.view.KeyEvent;
 import android.view.inputmethod.EditorInfo;
 
+import com.android.internal.annotations.VisibleForTesting;
+
 /**
- * For entering dates in a text field.
+ * For entering telephone digits in an STK text field.
  */
 public class StkDigitsKeyListener extends NumberKeyListener {
     @Override
@@ -33,13 +35,24 @@ public class StkDigitsKeyListener extends NumberKeyListener {
         return EditorInfo.TYPE_CLASS_PHONE;
     }
 
+    private StkDigitsKeyListener() {}
+
     public static StkDigitsKeyListener getInstance() {
-        if (sInstance != null) {
-            return sInstance;
+        if (sInstance == null) {
+            synchronized (StkDigitsKeyListener.class) {
+                if (sInstance == null) {
+                    sInstance = new StkDigitsKeyListener();
+                }
+            }
         }
-        sInstance = new StkDigitsKeyListener();
         return sInstance;
     }
+
+    @VisibleForTesting
+    public static synchronized void resetInstanceForTest() {
+        sInstance = null;
+    }
+
 
     /**
      * The characters that are used.
@@ -50,5 +63,5 @@ public class StkDigitsKeyListener extends NumberKeyListener {
     public static final char[] CHARACTERS = new char[] {
             '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '#', '+'};
 
-    private static StkDigitsKeyListener sInstance;
+    private static volatile StkDigitsKeyListener sInstance;
 }
